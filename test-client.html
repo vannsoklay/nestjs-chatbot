@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Bot Test Client</title>
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; margin-top: 0; }
+        h2 { color: #666; margin-top: 30px; }
+        .input-group {
+            margin: 15px 0;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px 5px 5px 0;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .success { background: #28a745; }
+        .success:hover { background: #218838; }
+        .warning { background: #ffc107; color: #333; }
+        .warning:hover { background: #e0a800; }
+        .danger { background: #dc3545; }
+        .danger:hover { background: #c82333; }
+        #log {
+            background: #f8f9fa;
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 5px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            margin-top: 20px;
+        }
+        .log-entry {
+            margin: 5px 0;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        .log-info { color: #17a2b8; }
+        .log-success { color: #28a745; }
+        .log-error { color: #dc3545; }
+        .log-warning { color: #ffc107; }
+        .status {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .status.online { background: #28a745; }
+        .status.offline { background: #dc3545; }
+        #onlineUsers {
+            background: #e7f3ff;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+            min-height: 40px;
+        }
+        .user-badge {
+            display: inline-block;
+            background: #007bff;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 15px;
+            margin: 5px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Chat Bot Test Client</h1>
+        <p style="background: #e7f3ff; padding: 10px; border-radius: 5px; margin-bottom: 20px;">
+            📚 <strong>Swagger API Docs:</strong> <a href="http://localhost:3000/api" target="_blank">http://localhost:3000/api</a>
+        </p>
+        
+        <h2>1. Register / Login</h2>
+        <div class="input-group">
+            <label>Email:</label>
+            <input type="email" id="email" value="test@example.com" placeholder="user@example.com">
+        </div>
+        <div class="input-group">
+            <label>Password:</label>
+            <input type="password" id="password" value="password123" placeholder="Min 6 characters">
+        </div>
+        <button onclick="register()">Register</button>
+        <button onclick="login()" class="success">Login</button>
+        
+        <h2>2. WebSocket Connection</h2>
+        <button onclick="connectWebSocket()" class="success" id="connectBtn">Connect WebSocket</button>
+        <button onclick="disconnectWebSocket()" class="danger" id="disconnectBtn" disabled>Disconnect</button>
+        <button onclick="sendPing()" class="warning" id="pingBtn" disabled>Send Ping</button>
+        <button onclick="getOnlineUsers()" id="onlineBtn" disabled>Get Online Users</button>
+        
+        <h2>3. Online Users</h2>
+        <div id="onlineUsers">
+            <em>Not connected</em>
+        </div>
+        
+        <h2>4. Activity Log</h2>
+        <div id="log"></div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000';
+        let socket = null;
+        let accessToken = null;
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        async function register() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    accessToken = data.accessToken;
+                    log(`✅ Registration successful! User: ${data.user.email}`, 'success');
+                    log(`Token: ${accessToken.substring(0, 20)}...`, 'info');
+                } else {
+                    log(`❌ Registration failed: ${data.message}`, 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        async function login() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    accessToken = data.accessToken;
+                    log(`✅ Login successful! User: ${data.user.email}`, 'success');
+                    log(`Token: ${accessToken.substring(0, 20)}...`, 'info');
+                } else {
+                    log(`❌ Login failed: ${data.message}`, 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        function connectWebSocket() {
+            if (!accessToken) {
+                log('❌ Please login first to get an access token', 'error');
+                return;
+            }
+
+            socket = io(API_URL, {
+                auth: { token: accessToken }
+            });
+
+            socket.on('connect', () => {
+                log('🔌 Connected to WebSocket', 'success');
+                document.getElementById('connectBtn').disabled = true;
+                document.getElementById('disconnectBtn').disabled = false;
+                document.getElementById('pingBtn').disabled = false;
+                document.getElementById('onlineBtn').disabled = false;
+                
+                // Authenticate
+                socket.emit('auth');
+            });
+
+            socket.on('disconnect', () => {
+                log('🔌 Disconnected from WebSocket', 'warning');
+                document.getElementById('connectBtn').disabled = false;
+                document.getElementById('disconnectBtn').disabled = true;
+                document.getElementById('pingBtn').disabled = true;
+                document.getElementById('onlineBtn').disabled = true;
+                document.getElementById('onlineUsers').innerHTML = '<em>Disconnected</em>';
+            });
+
+            socket.on('user:online', (data) => {
+                log(`👤 User came online: ${data.email}`, 'success');
+            });
+
+            socket.on('user:offline', (data) => {
+                log(`👤 User went offline: ${data.email}`, 'warning');
+            });
+
+            socket.on('presence:list', (users) => {
+                log(`📋 Received online users list (${users.length} users)`, 'info');
+                updateOnlineUsers(users);
+            });
+
+            socket.on('pong', (data) => {
+                log(`🏓 Pong received at ${new Date(data.timestamp).toLocaleTimeString()}`, 'success');
+            });
+
+            socket.on('exception', (error) => {
+                log(`❌ Socket error: ${error.message}`, 'error');
+            });
+        }
+
+        function disconnectWebSocket() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+            }
+        }
+
+        function sendPing() {
+            if (socket) {
+                socket.emit('ping');
+                log('🏓 Ping sent', 'info');
+            }
+        }
+
+        function getOnlineUsers() {
+            if (socket) {
+                socket.emit('get:online-users');
+                log('📋 Requesting online users list', 'info');
+                
+                // Listen for response
+                socket.once('get:online-users', (data) => {
+                    log(`📋 Online users: ${data.onlineUsers.length}`, 'info');
+                    updateOnlineUsers(data.onlineUsers);
+                });
+            }
+        }
+
+        function updateOnlineUsers(users) {
+            const container = document.getElementById('onlineUsers');
+            if (users.length === 0) {
+                container.innerHTML = '<em>No users online</em>';
+            } else {
+                container.innerHTML = users.map(user => 
+                    `<span class="user-badge"><span class="status online"></span>${user.email}</span>`
+                ).join('');
+            }
+        }
+
+        // Initial log
+        log('🚀 Test client ready. Please login first, then connect to WebSocket.', 'info');
+    </script>
+</body>
+</html>

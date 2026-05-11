@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Presence System</title>
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .connection-status {
+            display: inline-flex;
+            align-items: center;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+            margin: 10px 10px 10px 0;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .connected {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .connected .status-dot {
+            background: #28a745;
+        }
+
+        .disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .disconnected .status-dot {
+            background: #dc3545;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .card h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 20px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .input-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #555;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin: 5px 5px 5px 0;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover:not(:disabled) {
+            background: #218838;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(40, 167, 69, 0.4);
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: #c82333;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(220, 53, 69, 0.4);
+        }
+
+        .btn-warning {
+            background: #ffc107;
+            color: #333;
+        }
+
+        .btn-warning:hover:not(:disabled) {
+            background: #e0a800;
+            transform: translateY(-2px);
+        }
+
+        .user-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .user-item {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            margin-bottom: 8px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            transition: all 0.3s;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .user-item:hover {
+            background: #e9ecef;
+            transform: translateX(5px);
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            margin-right: 12px;
+            position: relative;
+        }
+
+        .user-online-indicator {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            width: 12px;
+            height: 12px;
+            background: #28a745;
+            border: 2px solid white;
+            border-radius: 50%;
+        }
+
+        .user-info {
+            flex: 1;
+        }
+
+        .user-email {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .user-meta {
+            font-size: 12px;
+            color: #666;
+            margin-top: 2px;
+        }
+
+        .device-count {
+            background: #667eea;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .activity-log {
+            max-height: 500px;
+            overflow-y: auto;
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .log-entry {
+            padding: 10px;
+            margin-bottom: 8px;
+            background: white;
+            border-left: 4px solid #667eea;
+            border-radius: 4px;
+            font-size: 13px;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .log-time {
+            color: #999;
+            font-size: 11px;
+            margin-bottom: 3px;
+        }
+
+        .log-success {
+            border-left-color: #28a745;
+        }
+
+        .log-error {
+            border-left-color: #dc3545;
+        }
+
+        .log-warning {
+            border-left-color: #ffc107;
+        }
+
+        .log-info {
+            border-left-color: #17a2b8;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            opacity: 0.9;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #667eea;
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #5568d3;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 Chat Presence System</h1>
+            <p style="color: #666; margin-bottom: 15px;">Real-time user presence with Redis & WebSocket</p>
+            <div id="connectionStatus"></div>
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="stat-number" id="onlineCount">0</div>
+                    <div class="stat-label">Online Users</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="totalConnections">0</div>
+                    <div class="stat-label">Total Connections</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div>
+                <div class="card">
+                    <h2>🔐 Authentication</h2>
+                    <div class="input-group">
+                        <label>Email</label>
+                        <input type="email" id="email" value="user@example.com" placeholder="your@email.com">
+                    </div>
+                    <div class="input-group">
+                        <label>Password</label>
+                        <input type="password" id="password" value="password123" placeholder="Min 6 characters">
+                    </div>
+                    <button class="btn btn-primary" onclick="register()">Register</button>
+                    <button class="btn btn-success" onclick="login()">Login</button>
+                </div>
+
+                <div class="card" style="margin-top: 20px;">
+                    <h2>🔌 WebSocket Control</h2>
+                    <button class="btn btn-success" onclick="connectWebSocket()" id="connectBtn">Connect</button>
+                    <button class="btn btn-danger" onclick="disconnectWebSocket()" id="disconnectBtn" disabled>Disconnect</button>
+                    <button class="btn btn-warning" onclick="sendPing()" id="pingBtn" disabled>Ping</button>
+                    <button class="btn btn-primary" onclick="manualLeave()" id="leaveBtn" disabled>Leave</button>
+                </div>
+
+                <div class="card" style="margin-top: 20px;">
+                    <h2>👥 Online Users (<span id="userCount">0</span>)</h2>
+                    <div class="user-list" id="userList">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">👤</div>
+                            <div>No users online</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <div class="card">
+                    <h2>📊 Activity Log</h2>
+                    <div class="activity-log" id="activityLog"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000';
+        let socket = null;
+        let accessToken = null;
+        let currentUser = null;
+        let onlineUsers = new Map();
+        let totalConnections = 0;
+
+        function updateConnectionStatus(connected, message = '') {
+            const statusDiv = document.getElementById('connectionStatus');
+            if (connected) {
+                statusDiv.innerHTML = `
+                    <div class="connection-status connected">
+                        <span class="status-dot"></span>
+                        Connected ${message}
+                    </div>
+                `;
+            } else {
+                statusDiv.innerHTML = `
+                    <div class="connection-status disconnected">
+                        <span class="status-dot"></span>
+                        Disconnected
+                    </div>
+                `;
+            }
+        }
+
+        function log(message, type = 'info', emoji = 'ℹ️') {
+            const logDiv = document.getElementById('activityLog');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.innerHTML = `
+                <div class="log-time">${new Date().toLocaleTimeString()}</div>
+                <div>${emoji} ${message}</div>
+            `;
+            logDiv.insertBefore(entry, logDiv.firstChild);
+        }
+
+        function updateStats() {
+            document.getElementById('onlineCount').textContent = onlineUsers.size;
+            document.getElementById('totalConnections').textContent = totalConnections;
+        }
+
+        function updateUserList() {
+            const userListDiv = document.getElementById('userList');
+            const userCountSpan = document.getElementById('userCount');
+            
+            if (onlineUsers.size === 0) {
+                userListDiv.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">👤</div>
+                        <div>No users online</div>
+                    </div>
+                `;
+                userCountSpan.textContent = '0';
+                return;
+            }
+
+            userCountSpan.textContent = onlineUsers.size;
+            
+            const usersArray = Array.from(onlineUsers.values());
+            userListDiv.innerHTML = usersArray.map(user => {
+                const initial = user.email.charAt(0).toUpperCase();
+                const isCurrentUser = currentUser && user.userId === currentUser.userId;
+                const deviceText = user.deviceCount > 1 ? `${user.deviceCount} devices` : '1 device';
+                
+                return `
+                    <div class="user-item">
+                        <div class="user-avatar">
+                            ${initial}
+                            <div class="user-online-indicator"></div>
+                        </div>
+                        <div class="user-info">
+                            <div class="user-email">
+                                ${user.email}
+                                ${isCurrentUser ? '(You)' : ''}
+                            </div>
+                            <div class="user-meta">Connected at ${new Date(user.connectedAt).toLocaleTimeString()}</div>
+                        </div>
+                        <div class="device-count">${deviceText}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function register() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    accessToken = data.accessToken;
+                    currentUser = data.user;
+                    log(`Registration successful! Welcome ${data.user.email}`, 'success', '✅');
+                } else {
+                    log(`Registration failed: ${data.message}`, 'error', '❌');
+                }
+            } catch (error) {
+                log(`Error: ${error.message}`, 'error', '❌');
+            }
+        }
+
+        async function login() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    accessToken = data.accessToken;
+                    currentUser = data.user;
+                    log(`Login successful! Welcome back ${data.user.email}`, 'success', '✅');
+                } else {
+                    log(`Login failed: ${data.message}`, 'error', '❌');
+                }
+            } catch (error) {
+                log(`Error: ${error.message}`, 'error', '❌');
+            }
+        }
+
+        function connectWebSocket() {
+            if (!accessToken) {
+                log('Please login first to get an access token', 'error', '❌');
+                return;
+            }
+
+            socket = io(API_URL, {
+                auth: { token: accessToken }
+            });
+
+            socket.on('connect', () => {
+                totalConnections++;
+                updateConnectionStatus(true, `(Socket: ${socket.id})`);
+                log('Connected to WebSocket server', 'success', '🔌');
+                updateStats();
+                
+                document.getElementById('connectBtn').disabled = true;
+                document.getElementById('disconnectBtn').disabled = false;
+                document.getElementById('pingBtn').disabled = false;
+                document.getElementById('leaveBtn').disabled = false;
+                
+                // Authenticate
+                socket.emit('auth');
+            });
+
+            socket.on('connected', (data) => {
+                log(data.message, 'info', '📡');
+            });
+
+            socket.on('auth:success', (data) => {
+                log(`Authenticated as ${data.email}. ${data.onlineUsersCount} users online`, 'success', '✅');
+            });
+
+            socket.on('auth:error', (data) => {
+                log(`Authentication failed: ${data.message}`, 'error', '❌');
+            });
+
+            socket.on('disconnect', (reason) => {
+                updateConnectionStatus(false);
+                log(`Disconnected: ${reason}`, 'warning', '⚠️');
+                
+                document.getElementById('connectBtn').disabled = false;
+                document.getElementById('disconnectBtn').disabled = true;
+                document.getElementById('pingBtn').disabled = true;
+                document.getElementById('leaveBtn').disabled = true;
+            });
+
+            socket.on('user:online', (data) => {
+                log(`${data.email} is now online`, 'success', '🟢');
+            });
+
+            socket.on('user:offline', (data) => {
+                log(`${data.email} went offline`, 'warning', '🔴');
+                onlineUsers.delete(data.userId);
+                updateUserList();
+                updateStats();
+            });
+
+            socket.on('presence:list', (users) => {
+                onlineUsers.clear();
+                users.forEach(user => {
+                    onlineUsers.set(user.userId, user);
+                });
+                updateUserList();
+                updateStats();
+                log(`Updated online users list: ${users.length} users`, 'info', '📋');
+            });
+
+            socket.on('pong', (data) => {
+                log(`Pong received at ${new Date(data.timestamp).toLocaleTimeString()}`, 'success', '🏓');
+            });
+
+            socket.on('leave:success', (data) => {
+                log(data.message, 'warning', '👋');
+            });
+
+            socket.on('exception', (error) => {
+                log(`Socket error: ${error.message}`, 'error', '❌');
+            });
+        }
+
+        function disconnectWebSocket() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+            }
+        }
+
+        function sendPing() {
+            if (socket) {
+                socket.emit('ping');
+                log('Ping sent', 'info', '🏓');
+            }
+        }
+
+        function manualLeave() {
+            if (socket) {
+                socket.emit('leave');
+                log('Leaving chat...', 'warning', '👋');
+            }
+        }
+
+        // Auto-refresh online users every 30 seconds
+        setInterval(() => {
+            if (socket && socket.connected) {
+                socket.emit('get:online-users');
+            }
+        }, 30000);
+
+        // Initial setup
+        updateConnectionStatus(false);
+        log('🚀 Chat client ready. Please login to continue.', 'info', 'ℹ️');
+    </script>
+</body>
+</html>
